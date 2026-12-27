@@ -149,7 +149,8 @@ See `commands_registry.sh` for full list.
 **Required:**
 - **DDEV** - Site must run under DDEV locally
 - **jq** - JSON processor (`brew install jq` on macOS)
-- **Drupal 8/9/10/11** - Modern Drupal versions only. Drupal 12 is not verified yet; it is scheduled for release in December 2026.
+- **Drupal 8/9/10/11/12** - Modern Drupal versions only. Tested on Drupal 11.5 with Drush 13 and on Drupal 12.0 with Drush 15.
+- **Drush** - Installed in the site (`ddev composer require drush/drush`). Drush 15+ has no `drush` command, so DRUSCAN runs its commands through `dr`. The Hacked module check does not work with Drush 15+, and the report says so.
 
 **Optional (for full analysis):**
 - **Lighthouse CLI** - Performance analysis (`npm install -g lighthouse`)
@@ -165,7 +166,7 @@ For developers who want to extend or modify the audit:
 - **`commands_registry.sh`** - Registry of all audit commands (easy to extend)
 - **`./scripts/`** - Helper scripts for complex analysis
 - **`./scripts/php/`** - PHP files run inside Drupal with one drush call each (see `scripts/lib/drush_php.sh`)
-- **`./scripts/ddev_cached.sh`** - Caches repeated read-only `ddev` calls during one audit (disable with `DRUSCAN_NO_CACHE=1`)
+- **`./scripts/ddev_cached.sh`** - `ddev` wrapper: caches repeated read-only calls during one audit (disable with `DRUSCAN_NO_CACHE=1`) and sends `ddev drush` calls to `dr` on sites with Drush 15+ (see `scripts/lib/drush_dr.sh`)
 - **`./template/`** - HTML report template (look and feel: `template/drupal_audit_template/assets/report.css`)
 - **`./scripts/rebuild_report_html.sh`** - Rebuilds report HTML from existing JSON (for testing template changes)
 - **`AGENTS.md`** - Project rules for AI coding agents (`CLAUDE.md` is a symlink to it)

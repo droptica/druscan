@@ -6,6 +6,28 @@ TEMP_DIR="${DOCROOT}/modules/tmp"
 INSTALLED_TEMP=false
 WAS_ENABLED=false
 
+# Print a result that says clearly that nothing was checked
+# Usage: report_not_checked <reason>
+report_not_checked() {
+    local patches
+    patches=$(ddev exec cat composer.json 2>/dev/null | jq -c '.extra.patches // {}' 2>/dev/null)
+    [ -n "$patches" ] || patches='{}'
+    jq -n --arg reason "$1" --argjson patches "$patches" '{
+        status: "not checked",
+        total_scanned: 0,
+        patches_applied: ($patches | length),
+        patches_list: $patches,
+        error: $reason,
+        recommendation: ("Module files were NOT compared with official versions. " + $reason)
+    }'
+}
+
+# The Hacked module only has Drush commands, and Drush 15+ (dr) does not load them
+if [ "${DRUSCAN_DRUSH_CLI:-drush}" = "dr" ]; then
+    report_not_checked "The Hacked module has no commands for Drush 15+ (dr)."
+    exit 0
+fi
+
 # Check if module exists and is enabled
 MODULE_INFO=$(ddev drush pm:list --format=json 2>/dev/null | jq -r '.hacked.status // "not_found"')
 
@@ -28,6 +50,7 @@ fi
 # Run scan
 echo "Scanning modules (30-60 seconds)..." >&2
 SCAN_OUTPUT=$(ddev drush hacked:list-projects 2>&1)
+SCAN_EXIT_CODE=$?
 
 # Get patches from composer.json
 PATCHES=$(ddev exec cat composer.json 2>/dev/null | jq -c '.extra.patches // {}')
@@ -48,6 +71,10 @@ if echo "$SCAN_OUTPUT" | grep -q "Extension type module-uninstalled is unknown";
             patches_list: $patches,
             note: "Full change detection unavailable in Drupal 11. All projects scanned successfully."
         }'
+elif [ "$SCAN_EXIT_CODE" -ne 0 ]; then
+    # Without this check the lines of the error message were counted as unchanged modules
+    echo "$SCAN_OUTPUT" >&2
+    report_not_checked "The hacked:list-projects command failed."
 else
     # Normal mode - parse table output
     TOTAL=$(echo "$SCAN_OUTPUT" | grep -v "^\[notice\]" | grep -v "^Rebuilding" | grep -v "^$" | tail -n +2 | grep -c ".")

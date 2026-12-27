@@ -41,9 +41,13 @@ When adding a skill, create `.agents/skills/<skill-name>/SKILL.md` with `name` (
 
 
 ## Drupal Version Compatibility
-**IMPORTANT**: All audit scripts are designed for **Drupal 8, 9, 10, 11** only.
+**IMPORTANT**: All audit scripts are designed for **Drupal 8, 9, 10, 11, 12** only.
 - Scripts use `watchdog` table (standard in Drupal 8+)
-- Commands use Drush 11+ syntax
+- Commands use Drush 11+ syntax. Always write `ddev drush ...`, also for sites with Drush 15+
+- Drush 15+ has no `drush` command. `audit.sh` detects it, and the `ddev` wrapper sends the calls to `dr` (`scripts/lib/drush_dr.sh`)
+- `dr` has no `pm:list` and `core:requirements`, and its `status` has no JSON output. PHP files in `scripts/php/dr/` replace them with the same output fields as Drush 13
+- Do not use Drush commands from contrib modules without a fallback. `dr` does not load them
+- In PHP code do not pass `\PDO::FETCH_*` to `fetch()` or `fetchAll()`, Drupal 12 throws a `TypeError`. Use `fetchAll()` or `fetchAssoc()` without arguments
 - Database schema is based on Drupal 8+ structure
 - **Drupal 7 is NOT supported** by these audit scripts
 

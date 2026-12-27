@@ -320,28 +320,43 @@ else
     fi
 fi
 
-# Enable cached ddev wrapper (see scripts/ddev_cached.sh)
-# Repeated read-only calls like "ddev drush pm:list --format=json" run only once per audit.
-# Disable with: DRUSCAN_NO_CACHE=1 ./audit.sh ...
+# Find out how to run Drush commands.
+# Drush 15+ has no "drush" command, its commands run through "dr" (see scripts/lib/drush_dr.sh).
+export DRUSCAN_DRUSH_CLI="drush"
+export DRUSCAN_SCRIPTS_DIR="${BASE_DIR}/scripts"
+if ddev drush version >/dev/null 2>&1; then
+    log INFO "Drush commands run through: drush"
+elif ddev exec --raw -- dr help php:eval >/dev/null 2>&1; then
+    DRUSCAN_DRUSH_CLI="dr"
+    log INFO "Drush commands run through: dr (Drush 15+)"
+else
+    record_issue ERROR "setup" "drush" "Neither 'drush' nor 'dr' with Drush commands works on this site. Install Drush: ddev composer require drush/drush"
+fi
+
+# Put the ddev wrapper at the front of PATH (see scripts/ddev_cached.sh). It does two things:
+# - answers repeated read-only calls like "ddev drush pm:list --format=json" from a cache
+#   (disable with: DRUSCAN_NO_CACHE=1 ./audit.sh ...)
+# - sends "ddev drush ..." calls to "dr" on sites with Drush 15+
 DDEV_CALLS_SAVED=0
 DDEV_CACHE_WRAPPER="${BASE_DIR}/scripts/ddev_cached.sh"
 if [ "${DRUSCAN_NO_CACHE:-0}" = "1" ]; then
     log INFO "ddev command cache disabled (DRUSCAN_NO_CACHE=1)"
-elif [ ! -f "$DDEV_CACHE_WRAPPER" ]; then
-    log WARN "ddev cache wrapper not found: $DDEV_CACHE_WRAPPER (continuing without cache)"
-else
+fi
+if [ "${DRUSCAN_NO_CACHE:-0}" != "1" ] || [ "$DRUSCAN_DRUSH_CLI" = "dr" ]; then
     DRUSCAN_REAL_DDEV="$(command -v ddev)"
     DRUSCAN_CACHE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/druscan_cache.XXXXXX")"
-    if [ -n "$DRUSCAN_REAL_DDEV" ] && [ -d "$DRUSCAN_CACHE_DIR" ]; then
+    if [ -f "$DDEV_CACHE_WRAPPER" ] && [ -n "$DRUSCAN_REAL_DDEV" ] && [ -d "$DRUSCAN_CACHE_DIR" ]; then
         mkdir -p "${DRUSCAN_CACHE_DIR}/bin"
         cp "$DDEV_CACHE_WRAPPER" "${DRUSCAN_CACHE_DIR}/bin/ddev"
         chmod +x "${DRUSCAN_CACHE_DIR}/bin/ddev"
         export DRUSCAN_REAL_DDEV DRUSCAN_CACHE_DIR
         export PATH="${DRUSCAN_CACHE_DIR}/bin:${PATH}"
         trap 'rm -rf "$DRUSCAN_CACHE_DIR"' EXIT
-        log INFO "ddev command cache enabled"
+        log INFO "ddev wrapper enabled"
+    elif [ "$DRUSCAN_DRUSH_CLI" = "dr" ]; then
+        record_issue ERROR "setup" "ddev_wrapper" "Could not set up the ddev wrapper. Drush commands do not work without it on this site"
     else
-        log WARN "Could not set up ddev command cache (continuing without cache)"
+        log WARN "Could not set up the ddev wrapper (continuing without cache)"
     fi
 fi
 

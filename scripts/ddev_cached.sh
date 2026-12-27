@@ -11,11 +11,15 @@
 #     (same arguments) are answered from the cache.
 #   - Commands that change module state (pm:enable, pm:uninstall, ...): cache is cleared.
 #   - Everything else: passed to the real ddev unchanged.
+#   On sites with Drush 15+ every "ddev drush ..." call runs through "dr"
+#   (see scripts/lib/drush_dr.sh).
 #
 # Environment (set by audit.sh):
 #   DRUSCAN_REAL_DDEV  - path to the real ddev binary (required)
 #   DRUSCAN_CACHE_DIR  - cache directory for this audit run (removed when audit ends)
-#   DRUSCAN_NO_CACHE=1 - disable caching (pass everything to the real ddev)
+#   DRUSCAN_NO_CACHE=1 - disable caching
+#   DRUSCAN_DRUSH_CLI  - "dr" on sites with Drush 15+, "drush" on other sites
+#   DRUSCAN_SCRIPTS_DIR - path to the ./scripts directory (required for "dr")
 
 REAL_DDEV="${DRUSCAN_REAL_DDEV:-}"
 CACHE_DIR="${DRUSCAN_CACHE_DIR:-}"
@@ -25,8 +29,20 @@ if [ -z "$REAL_DDEV" ] || [ ! -x "$REAL_DDEV" ]; then
     exit 127
 fi
 
+# Run the command without the cache and return its exit code
+run_ddev() {
+    if [ "${1:-}" = "drush" ] && [ "${DRUSCAN_DRUSH_CLI:-drush}" = "dr" ]; then
+        shift
+        source "${DRUSCAN_SCRIPTS_DIR}/lib/drush_dr.sh"
+        drush_as_dr "$@"
+    else
+        "$REAL_DDEV" "$@"
+    fi
+}
+
 if [ -z "$CACHE_DIR" ] || [ ! -d "$CACHE_DIR" ] || [ "${DRUSCAN_NO_CACHE:-0}" = "1" ]; then
-    exec "$REAL_DDEV" "$@"
+    run_ddev "$@"
+    exit $?
 fi
 
 case "${1:-} ${2:-}" in
@@ -42,11 +58,13 @@ case "${1:-} ${2:-}" in
     "drush updatedb" | "drush updb" | \
     "composer require" | "composer remove" | "composer update" | "composer install")
         rm -f "$CACHE_DIR"/cmd_* 2>/dev/null
-        exec "$REAL_DDEV" "$@"
+        run_ddev "$@"
+        exit $?
         ;;
 
     *)
-        exec "$REAL_DDEV" "$@"
+        run_ddev "$@"
+        exit $?
         ;;
 esac
 
@@ -61,7 +79,7 @@ if [ -f "$CACHE_FILE" ]; then
 fi
 
 TMP_FILE="${CACHE_FILE}.tmp.$$"
-"$REAL_DDEV" "$@" > "$TMP_FILE"
+run_ddev "$@" > "$TMP_FILE"
 EXIT_CODE=$?
 
 cat "$TMP_FILE"

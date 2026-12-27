@@ -10,5 +10,5 @@ ddev drush eval "
     FROM taxonomy_term_field_data
     GROUP BY vid
 ');
-echo json_encode(\$query->fetchAll(\PDO::FETCH_ASSOC));
+echo json_encode(\$query->fetchAll());
 " 2>/dev/null || echo "[]"
